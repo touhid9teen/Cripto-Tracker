@@ -1,15 +1,26 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useEffect } from 'react';
 import { TrendingUp, Filter } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useAppDispatch, useAppSelector } from '@/lib/hooks';
+
+// Redux actions
+import { setCrypto, setStocks, setLoading, setError, selectAllAssets } from '@/features/market/marketSlice';
+import { setFilter, setSearchQuery } from '@/features/ui/uiSlice';
+
+// Services
+import { api } from '@/services/api';
+import { socket } from '@/services/socket';
+
+// Components
 import { Navbar } from '@/components/Navbar';
 import { PriceChart } from '@/components/PriceChart';
 import { Table } from '@/components/Table';
 import { AssetCard } from '@/components/AssetCard';
 
-// Mock Portfolio Data
-const portfolioData = [
+// Portfolio chart data (static for now — will come from portfolioSlice later)
+const portfolioChartData = [
   { time: '10:00', value: 45200 },
   { time: '11:00', value: 45800 },
   { time: '12:00', value: 45100 },
@@ -20,64 +31,81 @@ const portfolioData = [
   { time: '17:00', value: 48500 },
 ];
 
-const initialAssets = [
-  { id: 'BTC', name: 'Bitcoin', symbol: 'BTC', type: 'crypto', price: 64230.50, change24h: +2.4, holding: 0.5, history: [62000, 63000, 62500, 64230] },
-  { id: 'ETH', name: 'Ethereum', symbol: 'ETH', type: 'crypto', price: 3450.20, change24h: -1.2, holding: 4.2, history: [3500, 3480, 3400, 3450] },
-  { id: 'AAPL', name: 'Apple Inc.', symbol: 'AAPL', type: 'stock', price: 175.40, change24h: +0.8, holding: 15, history: [170, 172, 174, 175] },
-  { id: 'TSLA', name: 'Tesla', symbol: 'TSLA', type: 'stock', price: 180.20, change24h: -3.5, holding: 10, history: [190, 185, 182, 180] },
-  { id: 'SOL', name: 'Solana', symbol: 'SOL', type: 'crypto', price: 145.80, change24h: +8.4, holding: 50, history: [130, 135, 140, 145] },
-];
-
 export function Dashboard() {
-  const [assets, setAssets] = useState(initialAssets);
-  const [filter, setFilter] = useState<'all' | 'crypto' | 'stock'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const dispatch = useAppDispatch();
 
-  // Live updates simulation
+  // ── Read from Redux store (replaces useState) ──────────────────────────────
+  const allAssets   = useAppSelector(selectAllAssets);           // All assets merged
+  const loading     = useAppSelector(s => s.market.loading);     // API loading state
+  const error       = useAppSelector(s => s.market.error);       // API error state
+  const filter      = useAppSelector(s => s.ui.activeFilter);    // 'all' | 'crypto' | 'stock'
+  const searchQuery = useAppSelector(s => s.ui.searchQuery);     // Search bar value
+  const holdings    = useAppSelector(s => s.portfolio.holdings); // User's portfolio
+
+  // ── Fetch initial data + start live socket on mount ──────────────────────
   useEffect(() => {
-    const interval = setInterval(() => {
-      setAssets(prevAssets => 
-        prevAssets.map(asset => {
-          const volatility = asset.type === 'crypto' ? 0.005 : 0.002;
-          const change = asset.price * volatility * (Math.random() - 0.5);
-          const newPrice = asset.price + change;
-          const newChange24h = asset.change24h + (change / asset.price * 100);
-          
-          return {
-            ...asset,
-            price: newPrice,
-            change24h: newChange24h
-          };
-        })
-      );
-    }, 2500);
+    const loadMarket = async () => {
+      dispatch(setLoading(true));
+      dispatch(setError(null));
+      try {
+        const [crypto, stocks] = await Promise.all([api.fetchCrypto(), api.fetchStocks()]);
+        dispatch(setCrypto(crypto));
+        dispatch(setStocks(stocks));
+      } catch (err) {
+        dispatch(setError('Failed to load market data. Please try again.'));
+        console.error(err);
+      } finally {
+        dispatch(setLoading(false));
+      }
+    };
 
-    return () => clearInterval(interval);
-  }, []);
+    loadMarket();
 
-  const filteredAssets = assets.filter(asset => {
+    // Start WebSocket-style live price stream into Redux
+    socket.connect(dispatch);
+
+    // Cleanup: stop streaming when the component unmounts
+    return () => socket.disconnect();
+  }, [dispatch]);
+
+  // ── Derive filtered list from store data ─────────────────────────────────
+  const filteredAssets = allAssets.filter(asset => {
     const matchesFilter = filter === 'all' || asset.type === filter;
-    const matchesSearch = asset.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+    const matchesSearch = asset.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           asset.symbol.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesFilter && matchesSearch;
   });
 
-  const totalPortfolioValue = assets.reduce((total, asset) => total + (asset.price * asset.holding), 0);
+  // ── Calculate total portfolio value live ────────────────────────────────
+  const totalPortfolioValue = holdings.reduce((total, holding) => {
+    const marketAsset = allAssets.find(a => a.id === holding.id);
+    return total + (marketAsset ? marketAsset.price * holding.holding : 0);
+  }, 0);
 
   return (
     <div className="flex-1 p-6 md:p-10 max-h-screen overflow-y-auto w-full">
-      <Navbar searchQuery={searchQuery} onSearchChange={setSearchQuery} />
+      <Navbar
+        searchQuery={searchQuery}
+        onSearchChange={val => dispatch(setSearchQuery(val))}
+      />
+
+      {/* Error Banner */}
+      {error && (
+        <div className="mb-6 p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm">
+          {error}
+        </div>
+      )}
 
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-        
-        {/* Left Column - Portfolio & Main Stats */}
+
+        {/* ── Left Column ── */}
         <div className="xl:col-span-2 space-y-8">
-          
-          {/* Portfolio Summary */}
+
+          {/* Portfolio Summary Card */}
           <div className="glass-panel rounded-2xl p-6 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3" />
-            
+
             <div className="flex justify-between items-end mb-6 relative z-10">
               <div>
                 <p className="text-sm font-medium text-muted-foreground mb-1">Total Portfolio Value</p>
@@ -91,22 +119,22 @@ export function Dashboard() {
               </div>
             </div>
 
-            <PriceChart data={portfolioData} />
+            <PriceChart data={portfolioChartData} />
           </div>
 
-          {/* Filters & Watchlist Table */}
+          {/* Watchlist & Holdings Table */}
           <div className="glass-panel rounded-2xl p-6">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
               <h3 className="text-xl font-semibold">Watchlist & Holdings</h3>
-              
+
               <div className="flex items-center gap-2 p-1 bg-black/20 rounded-lg border border-white/5">
                 {(['all', 'crypto', 'stock'] as const).map(f => (
                   <button
                     key={f}
-                    onClick={() => setFilter(f)}
+                    onClick={() => dispatch(setFilter(f))}
                     className={cn(
-                      "px-4 py-1.5 rounded-md text-sm font-medium transition-all capitalize",
-                      filter === f ? "bg-white/10 text-white shadow-sm" : "text-muted-foreground hover:text-white"
+                      'px-4 py-1.5 rounded-md text-sm font-medium transition-all capitalize',
+                      filter === f ? 'bg-white/10 text-white shadow-sm' : 'text-muted-foreground hover:text-white'
                     )}
                   >
                     {f}
@@ -115,15 +143,21 @@ export function Dashboard() {
               </div>
             </div>
 
-            <Table assets={filteredAssets} />
+            {loading ? (
+              <div className="flex items-center justify-center py-16 text-muted-foreground">
+                <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin mr-3" />
+                Loading market data...
+              </div>
+            ) : (
+              <Table assets={filteredAssets} holdings={holdings} />
+            )}
           </div>
-
         </div>
 
-        {/* Right Column - Side Panels */}
+        {/* ── Right Column ── */}
         <div className="space-y-8">
-          
-          {/* Quick Trade */}
+
+          {/* Quick Trade Panel */}
           <div className="glass-panel rounded-2xl p-6 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/20 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2" />
             <h3 className="text-lg font-semibold mb-4">Quick Trade</h3>
@@ -158,16 +192,19 @@ export function Dashboard() {
             </div>
           </div>
 
-          {/* Top Movers */}
+          {/* Top Movers (sorted live from Redux store) */}
           <div className="glass-panel rounded-2xl p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-semibold">Top Movers</h3>
               <button className="text-xs text-primary hover:underline">View All</button>
             </div>
             <div className="space-y-3">
-              {[...assets].sort((a, b) => b.change24h - a.change24h).slice(0, 3).map(asset => (
-                <AssetCard key={`mover-${asset.id}`} asset={asset} />
-              ))}
+              {[...allAssets]
+                .sort((a, b) => b.change24h - a.change24h)
+                .slice(0, 3)
+                .map(asset => (
+                  <AssetCard key={`mover-${asset.id}`} asset={asset} />
+                ))}
             </div>
           </div>
 
