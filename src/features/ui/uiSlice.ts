@@ -1,12 +1,14 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 
 type FilterType = 'all' | 'crypto' | 'stock';
+export type PageType = 'dashboard' | 'markets' | 'portfolio' | 'watchlist' | 'transactions' | 'settings';
 
 interface UIState {
-  activeFilter: FilterType;   // Market filter: all / crypto / stock
-  searchQuery: string;        // Global search bar value
-  sidebarOpen: boolean;       // Mobile sidebar toggle
-  activeModal: string | null; // Which modal is currently open (e.g., 'trade')
+  activeFilter: FilterType;
+  searchQuery: string;
+  sidebarOpen: boolean;
+  activeModal: string | null;
+  activePage: PageType;       // Which sidebar page is currently shown
 }
 
 const initialState: UIState = {
@@ -14,6 +16,7 @@ const initialState: UIState = {
   searchQuery: '',
   sidebarOpen: false,
   activeModal: null,
+  activePage: 'dashboard',
 };
 
 const uiSlice = createSlice({
@@ -35,8 +38,11 @@ const uiSlice = createSlice({
     closeModal(state) {
       state.activeModal = null;
     },
+    setActivePage(state, action: PayloadAction<PageType>) {
+      state.activePage = action.payload;
+    },
   },
 });
 
-export const { setFilter, setSearchQuery, toggleSidebar, openModal, closeModal } = uiSlice.actions;
+export const { setFilter, setSearchQuery, toggleSidebar, openModal, closeModal, setActivePage } = uiSlice.actions;
 export default uiSlice.reducer;
