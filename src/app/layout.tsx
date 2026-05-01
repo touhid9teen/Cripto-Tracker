@@ -9,6 +9,8 @@ export const metadata: Metadata = {
   description: 'Live stock and crypto tracking with advanced filtering and portfolio management.',
 };
 
+import { StoreProvider } from './StoreProvider';
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -17,7 +19,9 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className={`${inter.variable} font-sans antialiased`}>
-        {children}
+        <StoreProvider>
+          {children}
+        </StoreProvider>
       </body>
     </html>
   );
