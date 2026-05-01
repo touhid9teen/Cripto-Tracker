@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { 
-  AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid
-} from 'recharts';
-import { TrendingUp, TrendingDown, Search, Filter, Bell, Plus, ArrowUpRight } from 'lucide-react';
+import { TrendingUp, Filter } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Navbar } from '@/components/Navbar';
+import { PriceChart } from '@/components/PriceChart';
+import { Table } from '@/components/Table';
+import { AssetCard } from '@/components/AssetCard';
 
 // Mock Portfolio Data
 const portfolioData = [
@@ -65,30 +66,7 @@ export function Dashboard() {
 
   return (
     <div className="flex-1 p-6 md:p-10 max-h-screen overflow-y-auto w-full">
-      {/* Topbar */}
-      <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight">Overview</h2>
-          <p className="text-muted-foreground">Welcome back! Here's your market summary.</p>
-        </div>
-        
-        <div className="flex items-center gap-4 w-full md:w-auto">
-          <div className="relative w-full md:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <input 
-              type="text" 
-              placeholder="Search assets..." 
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-full py-2 pl-10 pr-4 focus:outline-none focus:ring-2 focus:ring-primary/50 text-sm transition-all"
-            />
-          </div>
-          <button className="p-2 rounded-full glass-card hover:text-primary transition-colors relative">
-            <Bell className="w-5 h-5" />
-            <span className="absolute top-1 right-1 w-2 h-2 bg-primary rounded-full animate-pulse" />
-          </button>
-        </div>
-      </header>
+      <Navbar searchQuery={searchQuery} onSearchChange={setSearchQuery} />
 
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
@@ -113,27 +91,7 @@ export function Dashboard() {
               </div>
             </div>
 
-            {/* Chart */}
-            <div className="h-[280px] w-full -ml-4">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={portfolioData}>
-                  <defs>
-                    <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)" />
-                  <XAxis dataKey="time" axisLine={false} tickLine={false} tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 12 }} dy={10} />
-                  <YAxis domain={['dataMin - 1000', 'dataMax + 1000']} axisLine={false} tickLine={false} tick={{ fill: 'rgba(255,255,255,0.4)', fontSize: 12 }} dx={-10} tickFormatter={(val) => `$${val/1000}k`} />
-                  <Tooltip 
-                    contentStyle={{ backgroundColor: 'rgba(10,10,10,0.9)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '8px' }}
-                    itemStyle={{ color: '#fff' }}
-                  />
-                  <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={3} fillOpacity={1} fill="url(#colorValue)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
+            <PriceChart data={portfolioData} />
           </div>
 
           {/* Filters & Watchlist Table */}
@@ -157,63 +115,7 @@ export function Dashboard() {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="text-muted-foreground border-b border-white/10 text-sm">
-                    <th className="pb-3 font-medium">Asset</th>
-                    <th className="pb-3 font-medium text-right">Price</th>
-                    <th className="pb-3 font-medium text-right">24h Change</th>
-                    <th className="pb-3 font-medium text-right">Holdings</th>
-                    <th className="pb-3 font-medium text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredAssets.map(asset => {
-                    const isPositive = asset.change24h >= 0;
-                    return (
-                      <tr key={asset.id} className="border-b border-white/5 hover:bg-white/[0.02] transition-colors group">
-                        <td className="py-4 flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center font-bold text-sm">
-                            {asset.symbol[0]}
-                          </div>
-                          <div>
-                            <p className="font-semibold">{asset.name}</p>
-                            <p className="text-xs text-muted-foreground uppercase">{asset.symbol} • {asset.type}</p>
-                          </div>
-                        </td>
-                        <td className="py-4 text-right font-medium">
-                          ${asset.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                        </td>
-                        <td className="py-4 text-right">
-                          <div className={cn(
-                            "inline-flex items-center gap-1 px-2 py-1 rounded-md text-sm font-medium",
-                            isPositive ? "text-success bg-success/10" : "text-destructive bg-destructive/10"
-                          )}>
-                            {isPositive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
-                            {Math.abs(asset.change24h).toFixed(2)}%
-                          </div>
-                        </td>
-                        <td className="py-4 text-right">
-                          <p className="font-medium">${(asset.price * asset.holding).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                          <p className="text-xs text-muted-foreground">{asset.holding} {asset.symbol}</p>
-                        </td>
-                        <td className="py-4 text-right">
-                          <button className="opacity-0 group-hover:opacity-100 p-2 hover:bg-white/10 rounded-lg transition-all text-muted-foreground hover:text-white inline-flex items-center gap-1 text-sm font-medium">
-                            Trade <ArrowUpRight className="w-4 h-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              {filteredAssets.length === 0 && (
-                <div className="text-center py-8 text-muted-foreground">
-                  No assets found matching your criteria.
-                </div>
-              )}
-            </div>
+            <Table assets={filteredAssets} />
           </div>
 
         </div>
@@ -264,23 +166,7 @@ export function Dashboard() {
             </div>
             <div className="space-y-3">
               {[...assets].sort((a, b) => b.change24h - a.change24h).slice(0, 3).map(asset => (
-                <div key={`mover-${asset.id}`} className="flex items-center justify-between p-3 rounded-xl hover:bg-white/5 transition-colors cursor-pointer">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center font-bold text-xs">
-                      {asset.symbol[0]}
-                    </div>
-                    <div>
-                      <p className="font-semibold text-sm">{asset.symbol}</p>
-                      <p className="text-xs text-muted-foreground">${asset.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-success text-sm font-semibold flex items-center gap-1">
-                      <TrendingUp className="w-3 h-3" />
-                      {asset.change24h.toFixed(2)}%
-                    </div>
-                  </div>
-                </div>
+                <AssetCard key={`mover-${asset.id}`} asset={asset} />
               ))}
             </div>
           </div>
